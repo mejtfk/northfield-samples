@@ -1,0 +1,84 @@
+openapi: 3.1.0
+info:
+  title: Pwned Passwords range API (unofficial description)
+  version: "2026-12-14"
+  summary: Check whether a password appears in known data breaches without sending the password.
+  description: |
+    Unofficial OpenAPI 3.1 description of the public Pwned Passwords range API by Have I Been Pwned,
+    written as a portfolio sample from the public behaviour of the API, checked against the
+    live service on 2026-12-14. It is not affiliated with or endorsed by Have I Been Pwned.
+
+    The API uses k-anonymity: the client hashes the password locally, sends only the first
+    5 hex characters of the hash, and compares the returned suffixes itself. The password and
+    the full hash never leave the client.
+  license:
+    name: CC BY 4.0 (this description)
+    identifier: CC-BY-4.0
+externalDocs:
+  description: Official API documentation
+  url: https://haveibeenpwned.com/API/v3#PwnedPasswords
+servers:
+  - url: https://api.pwnedpasswords.com
+security: []
+paths:
+  /range/{hashPrefix}:
+    get:
+      operationId: getHashSuffixesByPrefix
+      summary: List hash suffixes that share a 5-character prefix
+      description: |
+        Returns every known breached-password hash that starts with `hashPrefix`, minus the
+        prefix, with the number of times it was seen in breaches. No API key is needed.
+      parameters:
+        - name: hashPrefix
+          in: path
+          required: true
+          description: First 5 characters of the SHA-1 (default) or NTLM hash, hexadecimal, case-insensitive.
+          schema:
+            type: string
+            pattern: "^[0-9A-Fa-f]{5}$"
+          examples:
+            sha1:
+              summary: Prefix of SHA-1("password")
+              value: 5BAA6
+        - name: mode
+          in: query
+          required: false
+          description: Hash type. Omit for SHA-1; `ntlm` returns NTLM hash suffixes instead.
+          schema:
+            type: string
+            enum: [ntlm]
+        - name: Add-Padding
+          in: header
+          required: false
+          description: |
+            When `true`, the response is padded with random suffixes that have a count of 0, so
+            response size does not reveal which prefix was queried. Clients must ignore lines
+            with a count of 0.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: |
+            One line per suffix, CRLF-separated, in the form `SUFFIX:COUNT`. SHA-1 suffixes are
+            35 uppercase hex characters; NTLM suffixes are 27.
+          headers:
+            Cache-Control:
+              description: Responses are publicly cacheable.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                type: string
+                pattern: "^([0-9A-F]{27}|[0-9A-F]{35}):[0-9]+(\\r?\\n([0-9A-F]{27}|[0-9A-F]{35}):[0-9]+)*\\s*$"
+              example: |
+                1E4C9B93F3F0682250B6CF8331B7EE68FD8:52373976
+                1E4C9F9E7EC70D5C23B1C2FCD8B8CA6A7C0:3
+        "400":
+          description: The prefix is not exactly 5 hexadecimal characters.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "429":
+          description: Too many requests. Back off and retry later.
